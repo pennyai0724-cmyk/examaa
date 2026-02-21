@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>學生線上測驗系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .option-btn.active {
+            background-color: #3b82f6;
+            color: white;
+            border-color: #2563eb;
+        }
+        .progress-bar {
+            transition: width 0.3s ease;
+        }
+        [v-cloak] { display: none; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans">
+
+    <!-- 簡易訊息框 (取代 alert) -->
+    <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden">
+        <div class="bg-gray-800 text-white px-6 py-3 rounded-lg shadow-lg" id="toast-msg"></div>
+    </div>
+
+    <!-- 畫面一：學生答題與進入畫面 -->
+    <div id="quiz-screen" class="container mx-auto px-4 py-8 max-w-2xl">
+        <!-- 姓名輸入畫面 -->
+        <div id="name-input-container" class="bg-white p-8 rounded-2xl shadow-sm text-center">
+            <h1 class="text-3xl font-bold text-blue-600 mb-6">歡迎參加數學小測驗</h1>
+            <p class="text-gray-600 mb-8">請輸入您的姓名以開始測驗</p>
+            <input type="text" id="student-name" placeholder="您的姓名" class="w-full p-4 border rounded-xl mb-6 outline-none focus:ring-2 focus:ring-blue-400 text-lg">
+            <button onclick="startQuiz()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl transition shadow-md">
+                開始測驗
+            </button>
+        </div>
+
+        <!-- 測驗內容畫面 (初始隱藏) -->
+        <div id="quiz-content" class="hidden">
+            <div class="flex justify-between items-center mb-4">
+                <span class="text-sm font-semibold text-blue-600 uppercase tracking-wide" id="progress-text">第 1 題 / 共 10 題</span>
+                <span class="text-sm text-gray-400" id="timer-display"></span>
+            </div>
+            <div class="w-full bg-gray-200 rounded-full h-2.5 mb-8">
+                <div id="progress-bar" class="bg-blue-600 h-2.5 rounded-full progress-bar" style="width: 10%"></div>
+            </div>
+
+            <div class="bg-white p-8 rounded-2xl shadow-sm mb-6">
+                <h2 id="question-text" class="text-xl font-bold text-gray-800 mb-8 leading-relaxed"></h2>
+                <div id="options-container" class="space-y-4">
+                    <!-- 選項按鈕由 JS 產生 -->
+                </div>
+            </div>
+
+            <div class="flex justify-between gap-4">
+                <button id="prev-btn" onclick="prevQuestion()" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold py-3 rounded-xl transition disabled:opacity-30">
+                    上一題
+                </button>
+                <button id="next-btn" onclick="nextQuestion()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl transition">
+                    下一題
+                </button>
+                <button id="submit-btn" onclick="submitQuiz()" class="hidden flex-1 bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-xl transition">
+                    提交測驗
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 畫面二：成績結果 -->
+    <div id="result-screen" class="hidden container mx-auto px-4 py-8 max-w-2xl text-center">
+        <div class="bg-white p-10 rounded-2xl shadow-sm">
+            <div id="result-emoji" class="text-7xl mb-6">🏆</div>
+            <h1 id="result-title" class="text-3xl font-bold text-gray-800 mb-2"></h1>
+            <p id="result-score" class="text-5xl font-black text-green-600 my-6"></p>
+            <p id="result-rank" class="text-xl text-gray-600 mb-8"></p>
+            
+            <div class="border-t pt-8">
+                <button onclick="location.reload()" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-xl transition">
+                    重新測驗
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 畫面三：教師管理 -->
+    <div id="admin-screen" class="hidden flex flex-col h-screen bg-gray-100">
+        <!-- 管理導航欄 -->
+        <nav class="bg-slate-900 text-white p-4 shadow-lg flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <span class="text-xl font-bold tracking-tight">後台管理系統</span>
+                <span class="text-xs bg-blue-500 px-2 py-0.5 rounded uppercase">Teacher</span>
+            </div>
+            <div class="flex gap-4">
+                <button onclick="exportToCSV()" class="bg-blue-600 hover:bg-blue-700 text-sm px-4 py-2 rounded-lg transition">匯出 CSV</button>
+                <button onclick="location.href='index.html'" class="bg-gray-700 hover:bg-gray-600 text-sm px-4 py-2 rounded-lg transition">回首頁</button>
+            </div>
+        </nav>
+
+        <main class="flex-1 overflow-y-auto p-6">
+            <!-- 統計卡片 -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8 text-center">
+                <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-blue-500">
+                    <p class="text-gray-400 text-sm font-medium">總測驗次數</p>
+                    <p id="stat-total" class="text-3xl font-bold text-gray-800">0</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-green-500">
+                    <p class="text-gray-400 text-sm font-medium">平均分數</p>
+                    <p id="stat-avg" class="text-3xl font-bold text-gray-800">0</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-yellow-500">
+                    <p class="text-gray-400 text-sm font-medium">最高分數</p>
+                    <p id="stat-max" class="text-3xl font-bold text-gray-800">0</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-purple-500">
+                    <p class="text-gray-400 text-sm font-medium">及格人數</p>
+                    <p id="stat-pass" class="text-3xl font-bold text-gray-800">0</p>
+                </div>
+            </div>
+
+            <!-- 成績列表 -->
+            <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+                <div class="p-4 border-b flex justify-between items-center">
+                    <h3 class="font-bold text-gray-700">最近成績紀錄</h3>
+                    <input type="text" id="admin-search" placeholder="搜尋學生姓名..." oninput="renderTable()" class="border px-3 py-1 rounded text-sm outline-none focus:ring-1 focus:ring-blue-500">
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-gray-50 text-gray-500 text-xs uppercase">
+                            <tr>
+                                <th class="px-6 py-4">時間</th>
+                                <th class="px-6 py-4">學生姓名</th>
+                                <th class="px-6 py-4 text-center">分數</th>
+                                <th class="px-6 py-4">評級</th>
+                                <th class="px-6 py-4 text-right">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="result-table-body" class="divide-y text-sm text-gray-600">
+                            <!-- 由 JS 渲染 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- 管理登入模態框 -->
+    <div id="admin-login-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-[100] hidden">
+        <div class="bg-white p-8 rounded-2xl shadow-xl w-80">
+            <h2 class="text-xl font-bold mb-4">管理員登入</h2>
+            <input type="password" id="admin-pw" placeholder="請輸入密碼" class="w-full border p-3 rounded-xl mb-4 outline-none">
+            <div class="flex gap-2">
+                <button onclick="location.href='index.html'" class="flex-1 bg-gray-200 py-2 rounded-lg">取消</button>
+                <button onclick="verifyAdmin()" class="flex-1 bg-blue-600 text-white py-2 rounded-lg">登入</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 詳情模態框 -->
+    <div id="detail-modal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-[100] hidden">
+        <div class="bg-white p-8 rounded-2xl shadow-xl max-w-lg w-full max-h-[80vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold" id="detail-name">學生答題詳情</h2>
+                <button onclick="closeDetail()" class="text-gray-400 hover:text-black text-2xl">&times;</button>
+            </div>
+            <div id="detail-content" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+        import { getFirestore, collection, addDoc, serverTimestamp, onSnapshot, query, doc, signInAnonymously, getAuth, onAuthStateChanged } 
+            from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+
+        // Firebase 設定
+        const firebaseConfig = {
+            apiKey: "AIzaSyAwXtVRz1olArp6Gi0l9wNAI2x_hP5Hgu8",
+            authDomain: "exam-e9819.firebaseapp.com",
+            projectId: "exam-e9819",
+            storageBucket: "exam-e9819.firebasestorage.app",
+            messagingSenderId: "837709569231",
+            appId: "1:837709569231:web:64f2eed376df641d9debba"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'math-exam-001';
+
+        // 題目資料
+        const questions = [
+            { id: "q1", question: "題目1：小明有 1,250 元，媽媽給他 480 元。小明共有多少元？", options: { A: "1,630 元", B: "1,730 元", C: "1,720 元", D: "770 元" }, answer: "B" },
+            { id: "q2", question: "題目2：一班有 38 名男生，35 名女生。全班有多少人？", options: { A: "63 人", B: "75 人", C: "73 人", D: "83 人" }, answer: "C" },
+            { id: "q3", question: "題目3：書店原有 6,800 本書，賣出 3,456 本後，還剩多少本？", options: { A: "3,344 本", B: "3,444 本", C: "3,354 本", D: "10,256 本" }, answer: "A" },
+            { id: "q4", question: "題目4：每輛巴士坐 65 人，7 輛巴士共坐多少人？", options: { A: "445 人", B: "465 人", C: "72 人", D: "455 人" }, answer: "D" },
+            { id: "q5", question: "題目5：學校有 180 名學生，平均分成 6 組。每組有多少人？", options: { A: "30 人", B: "20 人", C: "40 人", D: "36 人" }, answer: "A" },
+            { id: "q6", question: "題目6：一條繩長 1 米，用了 3/5，剩下幾分之幾？", options: { A: "1/5", B: "2/5", C: "3/5", D: "4/5" }, answer: "B" },
+            { id: "q7", question: "題目7：一瓶果汁有 750 毫升，喝了 350 毫升，還剩多少毫升？", options: { A: "300 毫升", B: "500 毫升", C: "400 毫升", D: "1,100 毫升" }, answer: "C" },
+            { id: "q8", question: "題目8：教室長 12 米，闊 8 米，四周的周界是多少米？", options: { A: "20 米", B: "32 米", C: "96 米", D: "40 米" }, answer: "D" },
+            { id: "q9", question: "題目9：早上 8 時 15 分出發，下午 12 時 45 分到達，共用多少時間？", options: { A: "4 小時 30 分鐘", B: "3 小時 30 分鐘", C: "4 小時 15 分鐘", D: "5 小時" }, answer: "A" },
+            { id: "q10", question: "題目10：付了 200 元買一件 136 元的衣服，應找回多少元？", options: { A: "54 元", B: "64 元", C: "74 元", D: "164 元" }, answer: "B" }
+        ];
+
+        // 狀態管理
+        let currentQuestionIndex = 0;
+        let userAnswers = new Array(questions.length).fill(null);
+        let studentName = "";
+        let allResults = [];
+        let user = null;
+
+        // 初始化：處理 Auth
+        const initAuth = async () => {
+            try {
+                const result = await signInAnonymously(auth);
+                user = result.user;
+            } catch (error) {
+                console.error("Auth Error", error);
+            }
+        };
+
+        // 視窗跳轉與初始化監聽
+        window.addEventListener('load', async () => {
+            await initAuth();
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('admin')) {
+                document.getElementById('admin-login-modal').classList.remove('hidden');
+            }
+        });
+
+        // --- 核心功能函數 ---
+
+        window.startQuiz = () => {
+            const name = document.getElementById('student-name').value.trim();
+            if (!name) {
+                showToast("請輸入姓名！");
+                return;
+            }
+            studentName = name;
+            document.getElementById('name-input-container').classList.add('hidden');
+            document.getElementById('quiz-content').classList.remove('hidden');
+            renderQuestion();
+        };
+
+        function renderQuestion() {
+            const q = questions[currentQuestionIndex];
+            document.getElementById('question-text').innerText = q.question;
+            document.getElementById('progress-text').innerText = `第 ${currentQuestionIndex + 1} 題 / 共 ${questions.length} 題`;
+            document.getElementById('progress-bar').style.width = `${((currentQuestionIndex + 1) / questions.length) * 100}%`;
+
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+            
+            Object.entries(q.options).forEach(([key, value]) => {
+                const btn = document.createElement('button');
+                btn.className = `option-btn w-full text-left p-4 border-2 rounded-xl transition hover:border-blue-400 font-medium ${userAnswers[currentQuestionIndex] === key ? 'active' : ''}`;
+                btn.innerHTML = `<span class="inline-block w-8 font-bold">${key}.</span> ${value}`;
+                btn.onclick = () => selectOption(key);
+                container.appendChild(btn);
+            });
+
+            // 按鈕控制
+            document.getElementById('prev-btn').disabled = currentQuestionIndex === 0;
+            if (currentQuestionIndex === questions.length - 1) {
+                document.getElementById('next-btn').classList.add('hidden');
+                document.getElementById('submit-btn').classList.remove('hidden');
+            } else {
+                document.getElementById('next-btn').classList.remove('hidden');
+                document.getElementById('submit-btn').classList.add('hidden');
+            }
+        }
+
+        window.selectOption = (key) => {
+            userAnswers[currentQuestionIndex] = key;
+            renderQuestion();
+        };
+
+        window.nextQuestion = () => {
+            if (currentQuestionIndex < questions.length - 1) {
+                currentQuestionIndex++;
+                renderQuestion();
+            }
+        };
+
+        window.prevQuestion = () => {
+            if (currentQuestionIndex > 0) {
+                currentQuestionIndex--;
+                renderQuestion();
+            }
+        };
+
+        window.submitQuiz = async () => {
+            if (userAnswers.includes(null)) {
+                showToast("還有題目沒寫完喔！");
+                return;
+            }
+
+            let score = 0;
+            userAnswers.forEach((ans, idx) => {
+                if (ans === questions[idx].answer) score += 10;
+            });
+
+            try {
+                if (!user) {
+                    showToast("伺服器連線中，請稍候再提交。");
+                    return;
+                }
+                
+                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'quiz_results'), {
+                    student_name: studentName,
+                    score: score,
+                    total: questions.length * 10,
+                    completed_at: serverTimestamp(),
+                    answers: userAnswers
+                });
+                
+                showResult(score);
+            } catch (e) {
+                console.error("提交失敗", e);
+                showToast("提交失敗，請檢查網路連線。");
+            }
+        };
+
+        function showResult(score) {
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            
+            document.getElementById('result-title').innerText = `恭喜 ${studentName}！`;
+            document.getElementById('result-score').innerText = `${score} 分`;
+            
+            let rank = "";
+            let emoji = "💪";
+            if (score >= 90) { rank = "優秀🏆"; emoji = "🏆"; }
+            else if (score >= 70) { rank = "良好👍"; emoji = "👍"; }
+            else if (score >= 60) { rank = "及格✅"; emoji = "✅"; }
+            else { rank = "繼續努力💪"; emoji = "💪"; }
+            
+            document.getElementById('result-rank').innerText = rank;
+            document.getElementById('result-emoji').innerText = emoji;
+        }
+
+        // --- 管理後台功能 ---
+
+        window.verifyAdmin = () => {
+            const pw = document.getElementById('admin-pw').value;
+            if (pw === 'admin') {
+                document.getElementById('admin-login-modal').classList.add('hidden');
+                document.getElementById('quiz-screen').classList.add('hidden');
+                document.getElementById('admin-screen').classList.remove('hidden');
+                startAdminMonitoring();
+            } else {
+                showToast("密碼錯誤！");
+            }
+        };
+
+        function startAdminMonitoring() {
+            if (!user) return;
+            const q = query(collection(db, 'artifacts', appId, 'public', 'data', 'quiz_results'));
+            onSnapshot(q, (snapshot) => {
+                allResults = snapshot.docs.map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                })).sort((a, b) => (b.completed_at?.seconds || 0) - (a.completed_at?.seconds || 0));
+                
+                renderStats();
+                renderTable();
+            }, (error) => {
+                console.error("Snapshot error:", error);
+            });
+        }
+
+        function renderStats() {
+            const total = allResults.length;
+            if (total === 0) return;
+
+            const scores = allResults.map(r => r.score);
+            const sum = scores.reduce((a, b) => a + b, 0);
+            const max = Math.max(...scores);
+            const pass = scores.filter(s => s >= 60).length;
+
+            document.getElementById('stat-total').innerText = total;
+            document.getElementById('stat-avg').innerText = (sum / total).toFixed(1);
+            document.getElementById('stat-max').innerText = max;
+            document.getElementById('stat-pass').innerText = pass;
+        }
+
+        window.renderTable = () => {
+            const searchTerm = document.getElementById('admin-search').value.toLowerCase();
+            const tbody = document.getElementById('result-table-body');
+            tbody.innerHTML = '';
+
+            const filtered = allResults.filter(r => r.student_name.toLowerCase().includes(searchTerm));
+
+            filtered.forEach(r => {
+                const date = r.completed_at ? new Date(r.completed_at.seconds * 1000).toLocaleString() : '讀取中...';
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-gray-50 transition";
+                
+                let rankClass = "text-gray-500";
+                if (r.score >= 90) rankClass = "text-green-600 font-bold";
+                else if (r.score >= 60) rankClass = "text-blue-600";
+                else rankClass = "text-red-500";
+
+                tr.innerHTML = `
+                    <td class="px-6 py-4">${date}</td>
+                    <td class="px-6 py-4 font-medium text-gray-900">${r.student_name}</td>
+                    <td class="px-6 py-4 text-center font-mono font-bold">${r.score}</td>
+                    <td class="px-6 py-4"><span class="${rankClass}">${getRank(r.score)}</span></td>
+                    <td class="px-6 py-4 text-right">
+                        <button onclick="showDetail('${r.id}')" class="text-blue-600 hover:underline font-medium">詳情</button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        };
+
+        window.showDetail = (id) => {
+            const result = allResults.find(r => r.id === id);
+            if (!result) return;
+
+            document.getElementById('detail-name').innerText = `${result.student_name} 的答題詳情 (${result.score}分)`;
+            const content = document.getElementById('detail-content');
+            content.innerHTML = '';
+
+            questions.forEach((q, idx) => {
+                const userAns = result.answers[idx];
+                const isCorrect = userAns === q.answer;
+                
+                const div = document.createElement('div');
+                div.className = `p-4 rounded-lg border ${isCorrect ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`;
+                div.innerHTML = `
+                    <p class="font-bold text-sm mb-2">${idx + 1}. ${q.question}</p>
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <p>學生答案: <span class="font-bold">${userAns || '未答'} (${q.options[userAns] || '-'})</span></p>
+                        <p>正確答案: <span class="text-green-600 font-bold">${q.answer} (${q.options[q.answer]})</span></p>
+                    </div>
+                `;
+                content.appendChild(div);
+            });
+
+            document.getElementById('detail-modal').classList.remove('hidden');
+        };
+
+        window.closeDetail = () => document.getElementById('detail-modal').classList.add('hidden');
+
+        window.exportToCSV = () => {
+            if (allResults.length === 0) return;
+            
+            let csv = "時間,學生姓名,分數,評級\n";
+            allResults.forEach(r => {
+                const date = r.completed_at ? new Date(r.completed_at.seconds * 1000).toLocaleString().replace(/,/g, '') : '';
+                csv += `${date},${r.student_name},${r.score},${getRank(r.score)}\n`;
+            });
+
+            const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", `測驗成績報表_${new Date().toLocaleDateString()}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+
+        function getRank(score) {
+            if (score >= 90) return "優秀";
+            if (score >= 70) return "良好";
+            if (score >= 60) return "及學";
+            return "待加強";
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-msg');
+            toastMsg.innerText = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+    </script>
+</body>
+</html>
